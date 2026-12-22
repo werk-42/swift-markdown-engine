@@ -68,6 +68,21 @@ struct TableCellTests {
         #expect(s.attribute(.backgroundColor, at: 0, effectiveRange: nil) != nil)
     }
 
+    /// `baselineOffset` is how far the formula reaches BELOW the baseline.
+    @Test func aFormulaHangsBelowTheBaselineByItsDescent() throws {
+        struct Formula: LatexRenderer {
+            func render(latex: String, fontSize: CGFloat, theme: MarkdownEditorTheme) -> LatexRenderResult? {
+                let size = CGSize(width: 40, height: 30)
+                return LatexRenderResult(image: NSImage(size: size), size: size, baselineOffset: 10)
+            }
+        }
+        let s = MarkdownStyler.formattedCellString(
+            "$a$", baseFont: NSFont.systemFont(ofSize: 14), header: false,
+            theme: .default, codeBackgroundColor: .clear, latex: Formula(), extensions: [])
+        let formula = try #require(s.attribute(.attachment, at: 0, effectiveRange: nil) as? NSTextAttachment)
+        #expect(formula.bounds == CGRect(x: 0, y: -10, width: 40, height: 30))
+    }
+
     @Test func headerCellStartsBold() {
         #expect(traits(cell("h", header: true), "h").contains(.bold))
     }

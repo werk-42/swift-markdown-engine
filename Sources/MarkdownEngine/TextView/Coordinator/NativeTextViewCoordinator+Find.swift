@@ -199,21 +199,25 @@ extension NativeTextViewCoordinator {
         guard allRanges.indices.contains(currentIndex) else { return }
         let range = allRanges[currentIndex]
         guard range.location + range.length <= fullRange.length else { return }
-        // Scroll via TextKit 2 fragment layout, which works whether or not the
+        // Scroll via TextKit 2 layout, which works whether or not the
         // reading column is active. `scrollRangeToVisible` is unreliable for
         // off-screen content in a TextKit 2 text view (it routes through the
         // absent TextKit 1 layout manager), so it's only the last-resort fallback.
         guard let tlm = tv.textLayoutManager,
               let scrollView = tv.enclosingScrollView,
-              let matchStart = tlm.textContentManager?.location(tlm.documentRange.location, offsetBy: range.location) else {
+              let matchStart = tlm.textContentManager?.location(tlm.documentRange.location, offsetBy: range.location),
+              let matchEnd = tlm.textContentManager?.location(matchStart, offsetBy: range.length),
+              let matchTextRange = NSTextRange(location: matchStart, end: matchEnd) else {
             tv.scrollRangeToVisible(range)
             return
         }
-        tlm.enumerateTextLayoutFragments(from: matchStart, options: [.ensuresLayout]) { fragment in
+        // The match's own line: its paragraph can be taller than the viewport.
+        let origin = tv.textContainerOrigin
+        tlm.enumerateTextSegments(in: matchTextRange, type: .standard, options: [.rangeNotRequired]) { _, line, _, _ in
             let cv = scrollView.contentView
             let insetsTop = scrollView.contentInsets.top
-            // Fragment frames are text-view-local; the scroll offset is in the clip view's space.
-            let frame = tv.rectInClipView(fragment.layoutFragmentFrame)
+            // Segments are container-local; the scroll offset is in the clip view's space.
+            let frame = tv.rectInClipView(line.offsetBy(dx: origin.x, dy: origin.y))
             let visibleTop = cv.bounds.origin.y + insetsTop
             let visibleBottom = cv.bounds.origin.y + cv.bounds.height
             // Only scroll when the match is off-screen; reveal it a little below the top.

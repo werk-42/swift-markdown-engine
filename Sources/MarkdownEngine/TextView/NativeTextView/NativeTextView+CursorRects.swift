@@ -112,7 +112,7 @@ extension NativeTextView {
     /// True when a clickable `.link` attribute exists under the given point
     /// (view coordinates). `.link` is what drives `clickedOnLink`, so this
     /// matches exactly what is clickable.
-    private func isOverLink(at viewPoint: CGPoint) -> Bool {
+    func isOverLink(at viewPoint: CGPoint) -> Bool {
         attributes(at: viewPoint)?[.link] != nil
     }
 

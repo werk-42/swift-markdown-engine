@@ -122,6 +122,8 @@ final class NativeTextViewContainer: NSView {
                 textView.applyManagedFrameSize(width: textView.frame.width)
             }
             restack(propagateWidth: false)
+            // The band moves the code blocks under a viewport that did not scroll.
+            (textView?.delegate as? NativeTextViewCoordinator)?.codeBlocksMovedWithoutScroll()
         }
     }
 

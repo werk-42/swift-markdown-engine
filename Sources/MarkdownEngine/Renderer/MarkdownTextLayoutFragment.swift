@@ -20,6 +20,9 @@ extension NSAttributedString.Key {
     static let latexBlockOffsetY = NSAttributedString.Key("LatexBlockOffsetY")
     /// ImageResizeHandleStyle — on an open image embed whose corner can be dragged.
     static let imageResizeHandle = NSAttributedString.Key("ImageResizeHandle")
+    /// NSColor — the full-width band behind a fenced block's lines. Not `.backgroundColor`:
+    /// inline code carries that too, and find paints over it.
+    static let codeBlockBackground = NSAttributedString.Key("CodeBlockBackground")
     static let thematicBreak = NSAttributedString.Key("ThematicBreak")
     /// String — the mark to draw CENTERED in place of the full-width rule on a
     /// line that already carries `.thematicBreak`. Absent means the rule. The
@@ -256,9 +259,7 @@ final class MarkdownTextLayoutFragment: NSTextLayoutFragment {
 
     private var hasCodeBlockBackground: Bool {
         guard let ts = textStorage, let range = fragmentNSRange, range.length > 0 else { return false }
-        let bgColor = ts.attribute(.backgroundColor, at: range.location, effectiveRange: nil) as? NSColor
-        guard let bgColor else { return false }
-        return isCodeBlockBackgroundColor(bgColor)
+        return ts.attribute(.codeBlockBackground, at: range.location, effectiveRange: nil) is NSColor
     }
 
     private var hasThematicBreak: Bool {
@@ -300,9 +301,8 @@ final class MarkdownTextLayoutFragment: NSTextLayoutFragment {
     private func drawCodeBlockBackground(at point: CGPoint, in context: CGContext) {
         guard let ts = textStorage, let range = fragmentNSRange, range.length > 0 else { return }
 
-        // Only fenced code-block fragments get the full-width fill (first char must carry the code background).
-        guard let color = ts.attribute(.backgroundColor, at: range.location, effectiveRange: nil) as? NSColor,
-              isCodeBlockBackgroundColor(color) else { return }
+        // Only fenced code-block fragments get the full-width fill (first char must carry `.codeBlockBackground`).
+        guard let color = ts.attribute(.codeBlockBackground, at: range.location, effectiveRange: nil) as? NSColor else { return }
 
         let containerWidth = textLayoutManager?.textContainer?.size.width ?? layoutFragmentFrame.width
 
@@ -334,7 +334,7 @@ final class MarkdownTextLayoutFragment: NSTextLayoutFragment {
             height: snappedMaxY - snappedY
         )
 
-        let selectionRects = selectionRectsInDrawCoordinates(drawPoint: point, snappedY: snappedY, snappedMaxY: snappedMaxY)
+        let selectionRects = selectionRectsInDrawCoordinates(drawPoint: point)
         color.setFill()
         if selectionRects.isEmpty {
             NSBezierPath(rect: bgRect).fill()
@@ -351,11 +351,12 @@ final class MarkdownTextLayoutFragment: NSTextLayoutFragment {
 
     /// Returns active text-selection rectangles intersecting this fragment, in
     /// the same draw-relative coordinate system used by `drawCodeBlockBackground`.
-    private func selectionRectsInDrawCoordinates(drawPoint: CGPoint, snappedY: CGFloat, snappedMaxY: CGFloat) -> [CGRect] {
+    private func selectionRectsInDrawCoordinates(drawPoint: CGPoint) -> [CGRect] {
         guard let tlm = textLayoutManager else { return [] }
         var rects: [CGRect] = []
 
         let dx = drawPoint.x - layoutFragmentFrame.origin.x
+        let dy = drawPoint.y - layoutFragmentFrame.origin.y
         let myRange = self.rangeInElement
 
         for selection in tlm.textSelections {
@@ -368,13 +369,13 @@ final class MarkdownTextLayoutFragment: NSTextLayoutFragment {
                       let intersection = NSTextRange(location: interStart, end: interEnd) else { continue }
 
                 tlm.enumerateTextSegments(in: intersection, type: .selection, options: []) { _, segFrame, _, _ in
-                    // Expand vertically to match the bgRect's snapped span so the
-                    // even-odd cut-out is geometrically congruent with the fill.
+                    // Each row's own height: stretched to the whole wrapped line, two
+                    // rows' rects overlap and the even-odd cut-out fills or holes the rest.
                     let drawRect = CGRect(
                         x: segFrame.origin.x + dx,
-                        y: snappedY,
+                        y: segFrame.origin.y + dy,
                         width: segFrame.width,
-                        height: snappedMaxY - snappedY
+                        height: segFrame.height
                     )
                     rects.append(drawRect)
                     return true
@@ -382,19 +383,6 @@ final class MarkdownTextLayoutFragment: NSTextLayoutFragment {
             }
         }
         return rects
-    }
-
-    private func isCodeBlockBackgroundColor(_ color: NSColor) -> Bool {
-        let highlighter = (textLayoutManager?.textContainer?.textView as? NativeTextView)?
-            .configuration.services.syntaxHighlighter
-            ?? PlainTextSyntaxHighlighter()
-        let currentBg = highlighter.backgroundColor()
-        guard let colorRGB = color.usingColorSpace(.deviceRGB),
-              let currentBgRGB = currentBg.usingColorSpace(.deviceRGB) else { return false }
-        let tolerance: CGFloat = 0.03
-        return abs(colorRGB.redComponent - currentBgRGB.redComponent) < tolerance &&
-               abs(colorRGB.greenComponent - currentBgRGB.greenComponent) < tolerance &&
-               abs(colorRGB.blueComponent - currentBgRGB.blueComponent) < tolerance
     }
 
     // MARK: - Line-Box Backgrounds

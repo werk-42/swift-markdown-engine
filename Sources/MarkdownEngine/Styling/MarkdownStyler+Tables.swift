@@ -501,7 +501,7 @@ extension MarkdownStyler {
                 ) {
                     let attachment = NSTextAttachment()
                     attachment.image = entry.image
-                    attachment.bounds = CGRect(x: 0, y: entry.baselineOffset,
+                    attachment.bounds = CGRect(x: 0, y: -entry.baselineOffset,
                                                width: entry.size.width, height: entry.size.height)
                     out.append(NSAttributedString(attachment: attachment))
                 } else {

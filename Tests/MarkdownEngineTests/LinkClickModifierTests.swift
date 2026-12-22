@@ -64,6 +64,8 @@ final class LinkClickModifierTests: XCTestCase {
     }
 
     override func tearDown() async throws {
+        // A mouse-up no click took would end the next test's click, with its own keys.
+        while NSApp.nextEvent(matching: .leftMouseUp, until: .distantPast, inMode: .default, dequeue: true) != nil {}
         window.close()
     }
 
@@ -114,5 +116,23 @@ final class LinkClickModifierTests: XCTestCase {
         XCTAssertTrue(try linkClick(at: Self.nameStart, 0.1, with: .command))
         XCTAssertEqual(opened.map(\.link), ["Alpha Note"])
         XCTAssertEqual(opened.first?.modifiers, .command)
+    }
+
+    /// The word that did not fit leaves the row's end blank, with the link running on below.
+    func testAClickBesideAWrappedLinkPlacesTheCaret() throws {
+        let row = "Alpha Beta"
+        let text = "see [[\(row) \(String(repeating: "x", count: 60))]] here\n"
+        coordinator.rebuildTextStorageAndStyle(textView, from: text)
+        textView.setSelectedRange(NSRange(location: 1, length: 0))
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+        let last = Self.nameStart + row.utf16.count - 1
+
+        try click(last, at: 4, with: [])
+        XCTAssertEqual(opened.map(\.link), [], "the blank is not the link")
+
+        textView.setSelectedRange(NSRange(location: 1, length: 0))
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+        try click(last - 2, at: 0.5, with: [])
+        XCTAssertEqual(opened.count, 1, "the words still open it")
     }
 }

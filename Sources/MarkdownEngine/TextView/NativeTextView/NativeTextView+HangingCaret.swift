@@ -101,7 +101,13 @@ extension NativeTextView {
         guard [NSTextAlignment.natural, .left, .justified].contains(style?.alignment ?? .natural),
               style?.baseWritingDirection != .rightToLeft else { return nil }
         let startX: CGFloat
-        if index > 0, let start = lineStart(at: paragraphStart + lineRange.location, in: tlm, tcs,
+        if style?.lineBreakMode == .byCharWrapping {
+            // Code breaks at any character, so spaces past the margin do not hang:
+            // they wrap, and push the next glyph along the new line.
+            guard let x = nextGlyphX(after: NSRange(location: paragraphStart, length: local), line: index + 1, in: ts)
+            else { return nil }
+            startX = x
+        } else if index > 0, let start = lineStart(at: paragraphStart + lineRange.location, in: tlm, tcs,
                                             onRow: { abs($0.minY - clamped.minY) < 0.5 }) {
             startX = start.minX
         } else {
@@ -197,6 +203,27 @@ extension NativeTextView {
             return false
         }
         return frame
+    }
+
+    /// The x of a glyph typed after `typed`, laid out on its own; nil unless it lands on line `line`.
+    private func nextGlyphX(after typed: NSRange, line: Int, in ts: NSTextStorage) -> CGFloat? {
+        guard let container = textContainer else { return nil }
+        let text = NSMutableAttributedString(attributedString: ts.attributedSubstring(from: typed))
+        text.append(NSAttributedString(string: "x", attributes: ts.attributes(at: NSMaxRange(typed) - 1, effectiveRange: nil)))
+        let storage = NSTextContentStorage()
+        let layout = NSTextLayoutManager()
+        let copy = NSTextContainer(size: NSSize(width: container.size.width, height: 0))
+        copy.lineFragmentPadding = container.lineFragmentPadding
+        layout.textContainer = copy
+        storage.addTextLayoutManager(layout)
+        storage.attributedString = text
+        layout.ensureLayout(for: layout.documentRange)
+        guard let fragment = layout.textLayoutFragment(for: layout.documentRange.location),
+              fragment.textLineFragments.indices.contains(line) else { return nil }
+        let landed = fragment.textLineFragments[line]
+        guard NSLocationInRange(typed.length, landed.characterRange) else { return nil }
+        return fragment.layoutFragmentFrame.minX + landed.typographicBounds.minX
+            + landed.locationForCharacter(at: typed.length).x
     }
 
     /// The caret rect at the start of the wrapped line beginning at `offset`, in

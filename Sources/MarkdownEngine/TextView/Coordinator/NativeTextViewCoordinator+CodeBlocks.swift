@@ -13,6 +13,17 @@
 import AppKit
 
 extension NativeTextViewCoordinator {
+    /// Reports the code blocks' new places after a layout change that was neither a
+    /// scroll nor an edit. On the next turn: the header's height is set during a
+    /// SwiftUI update, where the embedder may not write its state.
+    func codeBlocksMovedWithoutScroll() {
+        guard onCodeBlockSelectionChange != nil, !cachedCodeBlockTokens.isEmpty else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let textView else { return }
+            updateCodeBlockSelection(textView: textView)
+        }
+    }
+
     func updateCodeBlockSelection(textView: NSTextView, parsed: ParsedDocument? = nil) {
         guard let textContainer = textView.textContainer else {
             onCodeBlockSelectionChange?([])

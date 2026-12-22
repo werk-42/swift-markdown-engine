@@ -426,15 +426,12 @@ enum MarkdownASTStyler {
         let orderedPunct = orderedOverlayActive && item.marker.length > 0
             ? ctx.ns.substring(with: NSRange(location: NSMaxRange(item.marker) - 1, length: 1)) : "."
         // Via the memoized measure — list markers are a tiny repeated set (`- `, `1. `).
-        let markerWidth: CGFloat = {
-            if orderedOverlayActive, let displayNumber {
-                let gap = ctx.ns.substring(with: NSRange(location: NSMaxRange(item.marker),
-                                                         length: item.contentRange.location - NSMaxRange(item.marker)))
-                return HeadingHelpers.textWidth("\(displayNumber)\(orderedPunct)" + gap, font: ctx.baseFont)
-            }
-            return HeadingHelpers.textWidth(ctx.ns.substring(with: markerGroup), font: ctx.baseFont)
+        let markerText: String = {
+            guard orderedOverlayActive, let displayNumber else { return ctx.ns.substring(with: markerGroup) }
+            return "\(displayNumber)\(orderedPunct)" + ctx.ns.substring(with: NSRange(
+                location: NSMaxRange(item.marker), length: item.contentRange.location - NSMaxRange(item.marker)))
         }()
-        let depthIndent = CGFloat(MarkdownLists.indentLevel(from: ws)) * ctx.config.lists.indentPerLevel
+        let markerWidth = HeadingHelpers.textWidth(markerText, font: ctx.baseFont)
         let ps = NSMutableParagraphStyle()
         guard helpers else {
             // Helpers off means NO list indent — but the box is drawn to the
@@ -482,7 +479,8 @@ enum MarkdownASTStyler {
         // doesn't change text advance, so adding it here (and only here, not to
         // firstLineHeadIndent) shifted an unchecked task's wrapped lines right
         // of its first line.
-        ps.headIndent = ctx.config.lists.indentPerLevel + depthIndent + markerWidth
+        // Walked as TextKit lays it out: spaces nest by their own width, not by a level.
+        ps.headIndent = advance(over: ws + markerText, from: ctx.config.lists.indentPerLevel, ctx: ctx)
         attrs.append((line, [.paragraphStyle: ps]))
 
         // 2. Marker decoration (suppressed while the caret edits the syntax).
@@ -526,6 +524,17 @@ enum MarkdownASTStyler {
             }
             attrs.append((item.marker, markerAttrs))
         }
+    }
+
+    /// Where a line stands after `text`: a tab goes to the next multiple of the indent.
+    private static func advance(over text: String, from start: CGFloat, ctx: Ctx) -> CGFloat {
+        let stop = ctx.config.lists.indentPerLevel
+        var x = start
+        for (index, run) in text.components(separatedBy: "\t").enumerated() {
+            if index > 0, stop > 0 { x = (floor((x + 0.01) / stop) + 1) * stop }
+            if !run.isEmpty { x += HeadingHelpers.textWidth(run, font: ctx.baseFont) }
+        }
+        return x
     }
 
     /// A task item's own decoration, shared by both geometries: hide `- [ ] `,
@@ -794,7 +803,8 @@ enum MarkdownASTStyler {
     private static func styleCodeBlock(range: NSRange, ctx: Ctx, into attrs: inout [StyledRange]) {
         let parts = codeBlockParts(range, ctx.ns)
         attrs.append((parts.codeRange, [
-            .font: ctx.codeFont, .backgroundColor: ctx.codeBackground, .paragraphStyle: ctx.codeParagraphStyle,
+            .font: ctx.codeFont, .codeBlockBackground: ctx.codeBackground,
+            .paragraphStyle: ctx.codeParagraphStyle,
         ]))
         // Suppress spell-check underlines on the whole fenced block — code is not prose.
         attrs.append((parts.codeRange, [.spellingState: 0]))

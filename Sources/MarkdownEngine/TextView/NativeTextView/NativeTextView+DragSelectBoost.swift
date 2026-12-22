@@ -15,8 +15,11 @@ extension NativeTextView {
         // Was the click point on a link? Captured before super.mouseDown, which
         // may park the caret elsewhere. Used to rescue a dropped link click.
         let clickPointOnLink: Bool = {
-            let idx = characterIndexForInsertion(at: convert(event.locationInWindow, from: nil))
-            guard let ts = textStorage, idx >= 0, idx < ts.length else { return false }
+            let point = convert(event.locationInWindow, from: nil)
+            let idx = characterIndexForInsertion(at: point)
+            // Beside a wrapped row the insertion index is the next row's first
+            // character, which can be the link's: the point has to be on it too.
+            guard let ts = textStorage, idx >= 0, idx < ts.length, isOverLink(at: point) else { return false }
             return ts.attribute(.link, at: idx, effectiveRange: nil) != nil
         }()
         // The open tokens before this click: a click into a link that was
