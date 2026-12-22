@@ -892,6 +892,11 @@ enum MarkdownASTStyler {
 
             case .code(let range, let contentRange):
                 attrs.append((contentRange, [.font: ctx.codeFont, .backgroundColor: ctx.codeBackground]))
+                // A fence inside a list item or quote parses as a span over several
+                // lines; it is a block to the reader, so it gets the block's band.
+                if contentRange.location - range.location >= 3, ctx.ns.rangeOfCharacter(from: .newlines, range: contentRange).location != NSNotFound {
+                    attrs.append((contentRange, [.codeBlockBackground: ctx.codeBackground]))
+                }
                 // Suppress spell-check underlines on inline `code` spans (markers + content).
                 attrs.append((range, [.spellingState: 0]))
                 let markerAttrs: [NSAttributedString.Key: Any] = ctx.isActive(range)

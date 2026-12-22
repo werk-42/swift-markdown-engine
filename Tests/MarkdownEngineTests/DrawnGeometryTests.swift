@@ -135,6 +135,30 @@ struct DrawnGeometryTests {
         #expect(editor.band([CGPoint(x: x, y: below.midY)]) == [true])
     }
 
+    @Test("a fence inside a list item or quote has its band", arguments: [
+        "- item\n  ```\n  CODE\n  more\n  ```\nend",
+        "1. item\n\t```\n\tCODE\n\t```\nend",
+        "> ```\n> CODE\n> ```\nend",
+    ])
+    func aNestedFenceHasItsBand(text: String) throws {
+        let editor = Editor(text)
+        defer { editor.window.close() }
+        let row = try #require(editor.rows(editor.range("CODE")).first)
+        #expect(editor.band([CGPoint(x: 250, y: row.midY)]) == [true])
+    }
+
+    @Test("a selection over several code lines shows no band between them")
+    func aSelectionOverSeveralLinesIsSolid() throws {
+        let editor = Editor("```\nlet a = 1\nlet b = 2\nlet c = 3\n```\nend")
+        defer { editor.window.close() }
+        let first = editor.range("let a"), last = editor.range("c = 3")
+        editor.tv.setSelectedRange(NSRange(location: first.location, length: NSMaxRange(last) - first.location))
+        let top = try #require(editor.rows(first).first).midY
+        let bottom = try #require(editor.rows(last).first).midY
+        let points = stride(from: top, to: bottom, by: 0.5).map { CGPoint(x: 40, y: $0) }
+        #expect(!editor.band(points).contains(true))
+    }
+
     @Test("inline code over a line break gets no full-width band")
     func inlineCodeOverALineBreakGetsNoBand() throws {
         let editor = Editor("see `one\ntwo` rest\nend")

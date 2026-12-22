@@ -108,6 +108,21 @@ struct SmartPasteTests {
         // A date, not item 24.
         ("- |", "24. Dezember", "- 24. Dezember"),
         ("1. |", "1. Mai ist frei", "1. 1. Mai ist frei"),
+        ("- |", "24. Dezember\n25. Dezember", "- 24. Dezember\n25. Dezember"),
+        ("- |", "24. Dezember: Heiligabend\nBitte kommen", "- 24. Dezember: Heiligabend\nBitte kommen"),
+        ("- |", "24. 12. 2026", "- 24. 12. 2026"),
+        // A number that belongs to the text.
+        ("- |", "2. Bundesliga", "- 2. Bundesliga"),
+        ("- Siehe |", "1. Methoden", "- Siehe 1. Methoden"),
+        ("# |", "1. Einleitung", "# 1. Einleitung"),
+        ("- «1. FC Köln»", "1. FC Köln", "- 1. FC Köln"),
+        ("## «2. Methods»", "3. Results", "## 3. Results"),
+        // Inside a link or empty backticks.
+        ("- [[|]]", "1. FC Köln", "- [[1. FC Köln]]"),
+        ("- [x](|)", "- a", "- [x](- a)"),
+        ("- run `|`", "# comment", "- run `# comment`"),
+        // Code in a pasted item.
+        ("- |", "- step\n  ```yaml\n  -   x:  1\n  1) y\n  ```\n- b", "- step\n  ```yaml\n  -   x:  1\n  1) y\n  ```\n- b"),
         ("- |", "-5 degrees", "- -5 degrees"),
         ("- |", "**bold**", "- **bold**"),
     ])
@@ -142,6 +157,23 @@ struct SmartPasteTests {
         let (tv, coordinator) = editor("```\n- \n```\n", caretAfter: "- ")
         tv.insertPastedMarkdown("- milk")
         #expect(tv.string == "```\n- - milk\n```\n")
+        withExtendedLifetime(coordinator) {}
+    }
+
+    @Test("raw source takes a paste as it is")
+    func rawSourceIsLeftAlone() {
+        let (tv, coordinator) = editor("- \n", caretAfter: "- ")
+        tv.configuration.rawSourceMode = true
+        tv.insertPastedMarkdown("- milk")
+        #expect(tv.string == "- - milk\n")
+        withExtendedLifetime(coordinator) {}
+    }
+
+    @Test("Windows line ends stay in the quote")
+    func windowsLineEnds() {
+        let (tv, coordinator) = editor("> \n", caretAfter: "> ")
+        tv.insertPastedMarkdown(tv.sanitizePastedText("> a\r\n> b"))
+        #expect(tv.string == "> a\n> b\n")
         withExtendedLifetime(coordinator) {}
     }
 

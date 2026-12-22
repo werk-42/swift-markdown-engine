@@ -31,6 +31,7 @@ enum SmartPaste {
         var line = ns.substring(with: NSRange(location: lineStart, length: selection.location - lineStart))
         var result = plain
         var source = pasted
+        guard !isInsideLinkOrCode(line) else { return plain }
 
         if let quote = prefix(MarkdownLists.blockquoteRegex, of: line) {
             line = String(line.dropFirst(quote.count))
@@ -38,10 +39,14 @@ enum SmartPaste {
             result.text = String(source.drop { $0 == " " || $0 == "\t" })
         }
 
+        // A marker selected with its text was meant to be replaced with it.
+        let replaced = ns.substring(with: selection)
+        guard Item(replaced) == nil, prefix(headingRegex, of: replaced) == nil else { return result }
+
         if prefix(headingRegex, of: line) != nil {
             if let marker = prefix(headingRegex, of: result.text) {
                 result.text.removeFirst(marker.count)
-            } else if !result.text.contains("\n"), let item = Item(result.text), !item.isDate {
+            } else if !result.text.contains("\n"), let item = Item(result.text), item.number == nil {
                 result.text = item.content
             }
             return result
@@ -54,7 +59,10 @@ enum SmartPaste {
         }
         let lines = source.components(separatedBy: "\n")
         if let first = Item(lines[0]) {
-            guard lines.count > 1 || !first.isDate else { return result }
+            // One number alone may belong to the text ("2. Bundesliga"): only a list's
+            // own start goes, and only where an item starts.
+            let isAlone = !lines.dropFirst().contains { Item($0)?.number != nil }
+            if let number = first.number, isAlone, number != 1 || !target.content.isEmpty { return result }
             return adapt(first, lines, to: target, after: NSMaxRange(selection), in: ns, result)
         }
         // `[ ] milk`, copied without its bullet.
@@ -64,6 +72,13 @@ enum SmartPaste {
             return adapt(first, items, to: target, after: NSMaxRange(selection), in: ns, result)
         }
         return result
+    }
+
+    /// The caret stands in `[[…`, or right behind a `(`, `[` or backtick.
+    private static func isInsideLinkOrCode(_ before: String) -> Bool {
+        if let last = before.last, "([`".contains(last) { return true }
+        guard let open = before.range(of: "[[", options: .backwards) else { return false }
+        return !before[open.upperBound...].contains("]]")
     }
 
     // MARK: Lists
@@ -82,15 +97,17 @@ enum SmartPaste {
             marker = ns.substring(with: match.range(at: 2))
             box = match.range(at: 3).location == NSNotFound ? nil : ns.substring(with: match.range(at: 3))
             content = ns.substring(from: NSMaxRange(match.range))
+            if isDate { return nil }
         }
 
         var number: Int? { Int(marker.dropLast()) }
         /// As the editor writes it: `-` for a pasted `•`, `1.` for `1)`.
         var ownMarker: String { number.map { "\($0)." } ?? (marker == "•" ? "-" : marker) }
 
-        /// "24. Dezember" starts with a day, not with an item's number.
-        var isDate: Bool {
+        /// "24. Dezember" and "24. 12. 2026" start with a day, not with an item's number.
+        private var isDate: Bool {
             guard let number, (1...31).contains(number), marker.hasSuffix("."), box == nil else { return false }
+            if content.range(of: #"^(0?[1-9]|1[0-2])\.(\s|\d|$)"#, options: .regularExpression) != nil { return true }
             let word = content.prefix { $0.isLetter }.lowercased()
             return !word.isEmpty && SmartPaste.monthNames.contains(word)
         }
@@ -108,6 +125,7 @@ enum SmartPaste {
         // The other lines, down to the first that belongs to no list.
         var rest: [String] = []
         var isList = true
+        var fence: String?
         let isRoot = { (line: Item) in line.indent.count <= first.indent.count }
         // Several items go below an item that has text already, not into it.
         let below = !atStart && restOfLineIsBlank(document, from: end)
@@ -117,6 +135,13 @@ enum SmartPaste {
 
         for line in lines.dropFirst() {
             let isBlank = line.allSatisfy(\.isWhitespace)
+            // Code in an item moves with it and is never read as items.
+            let start = line.drop { $0 == " " || $0 == "\t" }
+            if isList, fence != nil || start.hasPrefix("```") || start.hasPrefix("~~~") {
+                if let open = fence { if start.hasPrefix(open) { fence = nil } } else { fence = String(start.prefix(3)) }
+                rest.append(isBlank ? line : target.indent + (line.hasPrefix(first.indent) ? String(line.dropFirst(first.indent.count)) : line))
+                continue
+            }
             if isList, !isBlank, Item(line) == nil, line.first?.isWhitespace != true { isList = false }
             guard isList, !isBlank else { rest.append(line); continue }
             if let next = Item(line), isRoot(next) {

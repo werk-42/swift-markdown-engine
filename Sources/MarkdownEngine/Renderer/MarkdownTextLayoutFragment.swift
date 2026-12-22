@@ -334,7 +334,7 @@ final class MarkdownTextLayoutFragment: NSTextLayoutFragment {
             height: snappedMaxY - snappedY
         )
 
-        let selectionRects = selectionRectsInDrawCoordinates(drawPoint: point)
+        let selectionRects = selectionRectsInDrawCoordinates(drawPoint: point, band: bgRect)
         color.setFill()
         if selectionRects.isEmpty {
             NSBezierPath(rect: bgRect).fill()
@@ -351,8 +351,12 @@ final class MarkdownTextLayoutFragment: NSTextLayoutFragment {
 
     /// Returns active text-selection rectangles intersecting this fragment, in
     /// the same draw-relative coordinate system used by `drawCodeBlockBackground`.
-    private func selectionRectsInDrawCoordinates(drawPoint: CGPoint) -> [CGRect] {
+    /// Each reaches from its row's top to the next row's, the first and last to the
+    /// `band`'s edges: the system's highlight covers the line spacing too.
+    private func selectionRectsInDrawCoordinates(drawPoint: CGPoint, band: CGRect) -> [CGRect] {
         guard let tlm = textLayoutManager else { return [] }
+        let rowTops = textLineFragments.filter { $0.characterRange.length > 0 }.dropFirst()
+            .map { drawPoint.y + $0.typographicBounds.minY }
         var rects: [CGRect] = []
 
         let dx = drawPoint.x - layoutFragmentFrame.origin.x
@@ -369,14 +373,12 @@ final class MarkdownTextLayoutFragment: NSTextLayoutFragment {
                       let intersection = NSTextRange(location: interStart, end: interEnd) else { continue }
 
                 tlm.enumerateTextSegments(in: intersection, type: .selection, options: []) { _, segFrame, _, _ in
-                    // Each row's own height: stretched to the whole wrapped line, two
-                    // rows' rects overlap and the even-odd cut-out fills or holes the rest.
-                    let drawRect = CGRect(
-                        x: segFrame.origin.x + dx,
-                        y: segFrame.origin.y + dy,
-                        width: segFrame.width,
-                        height: segFrame.height
-                    )
+                    // Rows never overlap: the even-odd cut-out would fill where they do.
+                    let middle = segFrame.midY + dy
+                    let top = rowTops.last { $0 <= middle } ?? band.minY
+                    let bottom = rowTops.first { $0 > middle } ?? band.maxY
+                    let drawRect = CGRect(x: segFrame.origin.x + dx, y: top,
+                                          width: segFrame.width, height: bottom - top)
                     rects.append(drawRect)
                     return true
                 }
