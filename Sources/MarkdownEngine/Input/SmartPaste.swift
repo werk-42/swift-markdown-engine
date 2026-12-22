@@ -61,8 +61,8 @@ enum SmartPaste {
         if let first = Item(lines[0]) {
             // One number alone may belong to the text ("2. Bundesliga"): only a list's
             // own start goes, and only where an item starts.
-            let isAlone = !lines.dropFirst().contains { Item($0)?.number != nil }
-            if let number = first.number, isAlone, number != 1 || !target.content.isEmpty { return result }
+            if let number = first.number, number != 1 || !target.content.isEmpty,
+               !countsOn(from: number, first, lines) { return result }
             return adapt(first, lines, to: target, after: NSMaxRange(selection), in: ns, result)
         }
         // `[ ] milk`, copied without its bullet.
@@ -125,7 +125,7 @@ enum SmartPaste {
         // The other lines, down to the first that belongs to no list.
         var rest: [String] = []
         var isList = true
-        var fence: String?
+        var fence = openingFence(first.content)
         let isRoot = { (line: Item) in line.indent.count <= first.indent.count }
         // Several items go below an item that has text already, not into it.
         let below = !atStart && restOfLineIsBlank(document, from: end)
@@ -137,8 +137,13 @@ enum SmartPaste {
             let isBlank = line.allSatisfy(\.isWhitespace)
             // Code in an item moves with it and is never read as items.
             let start = line.drop { $0 == " " || $0 == "\t" }
-            if isList, fence != nil || start.hasPrefix("```") || start.hasPrefix("~~~") {
-                if let open = fence { if start.hasPrefix(open) { fence = nil } } else { fence = String(start.prefix(3)) }
+            let opened = line.first?.isWhitespace == true ? openingFence(start) : nil
+            if isList, fence != nil || opened != nil {
+                if let open = fence {
+                    if start.hasPrefix(open), start.allSatisfy({ $0 == open.first || $0.isWhitespace }) { fence = nil }
+                } else {
+                    fence = opened
+                }
                 rest.append(isBlank ? line : target.indent + (line.hasPrefix(first.indent) ? String(line.dropFirst(first.indent.count)) : line))
                 continue
             }
@@ -166,6 +171,25 @@ enum SmartPaste {
             result.range = NSRange(location: start, length: NSMaxRange(plain.range) - start)
         }
         return result
+    }
+
+    /// The item after `first` carries its number on: a list, not text with a number.
+    private static func countsOn(from number: Int, _ first: Item, _ lines: [String]) -> Bool {
+        for line in lines.dropFirst() where !line.allSatisfy(\.isWhitespace) {
+            if let next = Item(line), next.indent.count <= first.indent.count {
+                return next.number == number + 1 || next.number == number
+            }
+            if line.first?.isWhitespace != true { return false }
+        }
+        return false
+    }
+
+    /// The run of backticks or tildes that opens a code block on `line`.
+    private static func openingFence(_ line: some StringProtocol) -> String? {
+        guard let mark = line.first, mark == "`" || mark == "~" else { return nil }
+        let run = line.prefix { $0 == mark }
+        guard run.count >= 3, mark == "~" || !line.dropFirst(run.count).contains("`") else { return nil }
+        return String(run)
     }
 
     private static func restOfLineIsBlank(_ document: NSString, from location: Int) -> Bool {

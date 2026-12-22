@@ -56,6 +56,7 @@ struct SmartPasteTests {
         ("- |", "1. a\n2. b", "- a\n- b"),
         ("3. |", "- a\n- b", "3. a\n4. b"),
         ("3. |", "1. a\n2. b", "3. a\n4. b"),
+        ("- |", "4. a\n   more\n5. b", "- a\n   more\n- b"),
         // Below an item that has text already, not run into it.
         ("- have|", "- a\n- b", "- have\n- a\n- b"),
         ("1. have|", "- a\n- b", "1. have\n2. a\n3. b"),
@@ -113,6 +114,8 @@ struct SmartPasteTests {
         ("- |", "24. 12. 2026", "- 24. 12. 2026"),
         // A number that belongs to the text.
         ("- |", "2. Bundesliga", "- 2. Bundesliga"),
+        ("- |", "1945. war das Ende.\nText\n1949. Gründung", "- 1945. war das Ende.\nText\n1949. Gründung"),
+        ("- |", "2. Bundesliga\nText\n1. FC Köln", "- 2. Bundesliga\nText\n1. FC Köln"),
         ("- Siehe |", "1. Methoden", "- Siehe 1. Methoden"),
         ("# |", "1. Einleitung", "# 1. Einleitung"),
         ("- «1. FC Köln»", "1. FC Köln", "- 1. FC Köln"),
@@ -123,6 +126,11 @@ struct SmartPasteTests {
         ("- run `|`", "# comment", "- run `# comment`"),
         // Code in a pasted item.
         ("- |", "- step\n  ```yaml\n  -   x:  1\n  1) y\n  ```\n- b", "- step\n  ```yaml\n  -   x:  1\n  1) y\n  ```\n- b"),
+        ("- |", "- ```sh\n  1) echo\n  ```\n- b", "- ```sh\n  1) echo\n  ```\n- b"),
+        ("- |", "- a\n  ````\n  ```\n  1) y\n  ````", "- a\n  ````\n  ```\n  1) y\n  ````"),
+        // A block at the margin is not the item's.
+        ("\t- |", "- step\n```\ncode\n```", "\t- step\n```\ncode\n```"),
+        ("\t- |", "- run\n  ```npm i``` first\n- then\n\nProse", "\t- run\n\t  ```npm i``` first\n\t- then\n\nProse"),
         ("- |", "-5 degrees", "- -5 degrees"),
         ("- |", "**bold**", "- **bold**"),
     ])
