@@ -105,7 +105,8 @@ extension NativeTextView {
                                             onRow: { abs($0.minY - clamped.minY) < 0.5 }) {
             startX = start.minX
         } else {
-            startX = fragment.layoutFragmentFrame.minX + (style?.headIndent ?? 0)
+            // Not from the fragment's minX: that already holds the first line's indent.
+            startX = (textContainer?.lineFragmentPadding ?? 0) + (style?.headIndent ?? 0)
         }
         let rect = CGRect(x: startX + origin.x, y: clamped.maxY + origin.y, width: 0, height: clamped.height)
         guard rect.maxY <= bounds.maxY else { return nil }

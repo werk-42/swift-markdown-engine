@@ -21,14 +21,14 @@ struct HangingCaretTests {
     private let spaces = String(repeating: " ", count: 60)
     private let words = Array(repeating: "lorem", count: 30).joined(separator: " ")
 
-    private func makeTextView(_ text: String) -> NativeTextView {
+    private func makeTextView(_ text: String, style: NSParagraphStyle = .default, padding: CGFloat = 0) -> NativeTextView {
         let tv = NativeTextView(frame: NSRect(x: 0, y: 0, width: width, height: 600))
-        tv.textContainer?.lineFragmentPadding = 0
+        tv.textContainer?.lineFragmentPadding = padding
         tv.textContainer?.size = NSSize(width: width, height: .greatestFiniteMagnitude)
         tv.textContainerInset = .zero
         tv.textStorage?.setAttributedString(NSAttributedString(
             string: text,
-            attributes: [.font: NSFont.systemFont(ofSize: 16), .paragraphStyle: NSParagraphStyle.default]
+            attributes: [.font: NSFont.systemFont(ofSize: 16), .paragraphStyle: style]
         ))
         if let tlm = tv.textLayoutManager { tlm.ensureLayout(for: tlm.documentRange) }
         return tv
@@ -96,6 +96,29 @@ struct HangingCaretTests {
         #expect(abs(hanging.rect.minX) < 0.5)
         let lastRow = try #require(lines(tv).last).minY
         #expect(hanging.rect.minY > lastRow + 0.5)
+    }
+
+    @Test("in an indented item the new line starts where the next word lands", arguments: [CGFloat(0), 5])
+    func indentedNewLineStartsAtTheHangingIndent(padding: CGFloat) throws {
+        let style = NSMutableParagraphStyle()
+        style.firstLineHeadIndent = 22
+        style.headIndent = 40
+        let text = "lorem" + spaces
+        let tv = makeTextView(text, style: style, padding: padding)
+        try #require(lines(tv).count == 1, "the item is still one line")
+        let hanging = try #require(tv.hangingCaret(at: text.utf16.count, affinity: .upstream))
+        #expect(hanging.placement == .newLine)
+
+        let typed = makeTextView(text + "word", style: style, padding: padding)
+        try #require(lines(typed).last?.start == text.utf16.count, "the word opens the second line")
+        let tlm = try #require(typed.textLayoutManager)
+        let word = try #require(tlm.textContentManager?.location(tlm.documentRange.location, offsetBy: text.utf16.count))
+        var wordX: CGFloat?
+        tlm.enumerateTextSegments(in: NSTextRange(location: word), type: .selection, options: [.rangeNotRequired]) { _, frame, _, _ in
+            wordX = frame.minX
+            return false
+        }
+        #expect(abs(hanging.rect.minX - (try #require(wordX))) < 0.5)
     }
 
     @Test("the new line may sit over an empty paragraph, which anchors line moves")
