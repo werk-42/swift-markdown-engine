@@ -437,13 +437,13 @@ enum HTMLToMarkdownConverter {
         if node.isText { return escapeMarkdown(collapseWhitespace(node.text)) }
         switch node.name {
         case "strong", "b":
-            return "**" + renderInlineChildren(node.children) + "**"
+            return emphasize(renderInlineChildren(node.children), with: "**")
         case "em", "i":
-            return "*" + renderInlineChildren(node.children) + "*"
+            return emphasize(renderInlineChildren(node.children), with: "*")
         case "del", "s", "strike":
-            return "~~" + renderInlineChildren(node.children) + "~~"
+            return emphasize(renderInlineChildren(node.children), with: "~~")
         case "mark":
-            return "==" + renderInlineChildren(node.children) + "=="
+            return emphasize(renderInlineChildren(node.children), with: "==")
         case "code":
             return "`" + rawText(node) + "`"
         case "br":
@@ -460,6 +460,18 @@ enum HTMLToMarkdownConverter {
             // Unknown / styling-only tags (span, font, sup, etc.) → unwrap.
             return renderInlineChildren(node.children)
         }
+    }
+
+    /// Puts `delimiter` around the text of each line and leaves the whitespace
+    /// at its edges outside. A delimiter beside whitespace neither opens nor
+    /// closes, and emphasis ends with its line, so `<b>Note: </b>text` or a
+    /// `<br>` inside a `<b>` left the bare asterisks in the document.
+    private static func emphasize(_ content: String, with delimiter: String) -> String {
+        content.components(separatedBy: "\n").map { line in
+            let text = line.htmlTrimmed
+            guard !text.isEmpty, let range = line.range(of: text) else { return line }
+            return line.replacingCharacters(in: range, with: delimiter + text + delimiter)
+        }.joined(separator: "\n")
     }
 
     /// Backslash-escapes markdown-significant characters in a TEXT node so pasted
