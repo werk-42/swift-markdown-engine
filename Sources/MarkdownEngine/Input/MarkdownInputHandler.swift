@@ -76,6 +76,8 @@ enum MarkdownInputHandler {
         tableTokens: [MarkdownToken]
     ) -> Bool {
         guard replacementString == "\n" else { return false }
+        let activeConfig = (textView as? NativeTextView)?.configuration ?? .default
+        guard activeConfig.typingSubstitutions.tableLineBreaks else { return false }
         let start = affectedCharRange.location
         let end = NSMaxRange(affectedCharRange)
         guard tableTokens.contains(where: { start > $0.range.location && end < NSMaxRange($0.range) })

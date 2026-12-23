@@ -134,7 +134,8 @@ struct MarkdownLists {
                 : false
         )
 
-        if let typed = typedArrows[replacementString], affectedCharRange.length == 0, !isInCodeBlock {
+        if activeConfig.typingSubstitutions.arrows,
+           let typed = typedArrows[replacementString], affectedCharRange.length == 0, !isInCodeBlock {
             let insertionLocation = affectedCharRange.location
             guard insertionLocation > 0 else { return true }
             let nsText = textView.string as NSString
