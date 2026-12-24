@@ -103,6 +103,20 @@ struct HTMLToMarkdownConverterTests {
         #expect(md("<p><em>x</em></p>") == "*x*")
     }
 
+    @Test("emphasis delimiters sit beside the text, not beside whitespace")
+    func emphasisWhitespace() {
+        #expect(md("<p><strong>Note: </strong>text</p>") == "**Note:** text")
+        #expect(md("<p>a<b> b </b>c</p>") == "a **b** c")
+        #expect(md("<p><em>x </em>y <del>old </del>new <mark>m </mark>n</p>") == "*x* y ~~old~~ new ==m== n")
+        #expect(md("<p><b>bold <i>both </i></b>plain</p>") == "**bold *both*** plain")
+        // Nothing to emphasize leaves no delimiters behind.
+        #expect(md("<p>a<strong> </strong>b<strong></strong></p>") == "a b")
+        #expect(md("<p><b><br></b></p>") == nil)
+        // Emphasis ends with its line, so each line gets its own.
+        #expect(md("<p><b>a<br>b</b></p>") == "**a**  \n**b**")
+        #expect(md("<p><b>a<br></b>b</p>") == "**a**  \nb")
+    }
+
     @Test("block children inside li stay in the item")
     func listItemBlocks() {
         #expect(md("<li><p>First</p><p>Second</p></li>") == "- First\n\n  Second")
