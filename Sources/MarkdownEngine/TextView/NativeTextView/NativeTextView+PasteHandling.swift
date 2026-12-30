@@ -148,7 +148,8 @@ extension NativeTextView {
     /// Raw source mode shows the stored text itself, ids included.
     @discardableResult
     func insertStorageMarkdown(_ storage: String, replacing range: NSRange, actionName: String) -> NSRange? {
-        let raw = configuration.rawSourceMode
+        // In code the stored text goes in as it is, as `makeDisplayState` leaves it there.
+        let raw = configuration.rawSourceMode || becomesCode(storage, replacing: range)
         let state = WikiLinkService.makeDisplayState(from: storage)
         let text = raw ? storage : state.display
         let display = text as NSString
@@ -171,6 +172,14 @@ extension NativeTextView {
         undoManager?.setActionName(actionName)
         breakUndoCoalescing()
         return NSRange(location: range.location, length: display.length)
+    }
+
+    /// Whether `text` is code once it stands in place of `range`.
+    private func becomesCode(_ text: String, replacing range: NSRange) -> Bool {
+        let result = (string as NSString).replacingCharacters(in: range, with: text)
+        let inserted = NSRange(location: range.location, length: (text as NSString).length)
+        return MarkdownDetection.codeRanges(in: result, registry: configuration.extensionRegistry)
+            .contains { NSUnionRange($0, inserted) == $0 }
     }
 
     /// `range` as the document stores it: its links carry their ids again (`[[Name|id]]`),

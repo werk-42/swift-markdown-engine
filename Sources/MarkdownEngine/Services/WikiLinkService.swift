@@ -64,9 +64,20 @@ public enum WikiLinkService {
     /// DISPLAY text by the target's current name looked up via the opaque suffix's uuid
     /// (the suffix itself — uuid for links, uuid|width for images — is preserved unchanged
     /// in the metadata). Unknown/empty/unsafe live names fall back to the stored label.
+    ///
+    /// Code is not transformed: in `if [[ -f a || -f b ]]` the `|` separates no id.
     public static func makeDisplayState(
         from storageText: String,
         nameForID: ((String) -> String?)? = nil
+    ) -> (display: String, metadata: [RangeKey: LinkMetadata]) {
+        makeDisplayState(from: storageText, nameForID: nameForID, registry: .empty)
+    }
+
+    /// `registry` is the editor's, so that "in code" means here what it means to the styler.
+    static func makeDisplayState(
+        from storageText: String,
+        nameForID: ((String) -> String?)?,
+        registry: ExtensionRegistry
     ) -> (display: String, metadata: [RangeKey: LinkMetadata]) {
         let nsStorage = storageText as NSString
         let fullRange = NSRange(location: 0, length: nsStorage.length)
@@ -76,7 +87,21 @@ public enum WikiLinkService {
         var cursor = 0
         var displayLength = 0
 
-        for match in storageLinkRegex.matches(in: storageText, options: [], range: fullRange) {
+        let matches = storageLinkRegex.matches(in: storageText, options: [], range: fullRange)
+        // Parsed only when there is an id to hide and code to look for.
+        let hidesAnID = matches.contains { $0.range(at: 2).location != NSNotFound }
+        let codeRanges = hidesAnID && nsStorage.range(of: "`").location != NSNotFound
+            ? MarkdownDetection.codeRanges(in: storageText, registry: registry)
+            : []
+        var nextCode = 0
+
+        for match in matches {
+            // Both lists run in document order, so one pass over the code is enough.
+            while nextCode < codeRanges.count, NSMaxRange(codeRanges[nextCode]) <= match.range.location { nextCode += 1 }
+            if nextCode < codeRanges.count, NSUnionRange(codeRanges[nextCode], match.range) == codeRanges[nextCode] {
+                continue   // in code: the next prefix copies it as it is
+            }
+
             let prefixLength = match.range.location - cursor
             if prefixLength > 0 {
                 let prefixRange = NSRange(location: cursor, length: prefixLength)

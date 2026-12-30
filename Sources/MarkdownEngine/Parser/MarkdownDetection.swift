@@ -97,6 +97,14 @@ enum MarkdownDetection {
         isInsideCodeBlock(range: NSRange(location: location, length: 0), codeTokens: codeTokens)
     }
 
+    /// Code blocks and inline code spans in document order.
+    static func codeRanges(in text: String, registry: ExtensionRegistry = .empty) -> [NSRange] {
+        MarkdownTokenizer.parseTokensViaAST(in: text, registry: registry)
+            .filter { $0.kind == .codeBlock || $0.kind == .inlineCode }
+            .map(\.range)
+            .sorted { $0.location < $1.location }
+    }
+
     /// Count of non-overlapping ``` occurrences, scanning left to right —
     /// exactly `components(separatedBy: "```").count - 1`, but as one UTF-16
     /// pass with no substring-array allocation.

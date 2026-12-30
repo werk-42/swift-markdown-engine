@@ -313,7 +313,9 @@ public struct NativeTextViewWrapper: NSViewRepresentable {
         textView.isEditable = isEditable
         textView.isSelectable = true
         textView.isRichText = true
-        let initialState = WikiLinkService.makeDisplayState(from: text) { configuration.services.wikiLinks.name(forID: $0) }
+        let initialState = WikiLinkService.makeDisplayState(
+            from: text, nameForID: { configuration.services.wikiLinks.name(forID: $0) },
+            registry: configuration.extensionRegistry)
         textView.string = initialState.display
         textView.delegate = context.coordinator
         textView.isVerticallyResizable = true
