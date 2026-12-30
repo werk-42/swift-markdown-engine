@@ -67,10 +67,8 @@ struct AuthoredListNumberTests {
         #expect(shown(numbers, scopedToLast: true) == [expected.last!])
     }
 
-    @Test("editing, clicking and selecting leave the file's numbers alone")
-    func theTextIsNeverRewritten() {
+    private func editor(_ text: String) -> (NativeTextView, NativeTextViewCoordinator) {
         _ = NSApplication.shared
-        let text = "55. a\n32. b\n7. c\n"
         let coordinator = NativeTextViewCoordinator(
             text: .constant(text), fontName: "SF Pro", fontSize: 16,
             isWikiLinkActive: .constant(false), onLinkClick: nil, onInlineSelectionChange: nil)
@@ -80,7 +78,34 @@ struct AuthoredListNumberTests {
         coordinator.textView = tv
         coordinator.rebuildTextStorageAndStyle(tv, from: text)
         coordinator.lastSyncedText = text
+        return (tv, coordinator)
+    }
 
+    /// Return writes the new item, one past the item it was pressed in, and nothing else.
+    @Test("Return adds the next number and touches no other", arguments: [
+        ("1. a\n2. b\n5. c\n8. d", "d", "1. a\n2. b\n5. c\n8. d\n9. "),
+        ("55. a\n32. b", "b", "55. a\n32. b\n33. "),
+        ("1. a\n2. b\n5. c\n8. d", "b", "1. a\n2. b\n3. \n5. c\n8. d"),
+        ("55. a\n32. b", "a", "55. a\n56. \n32. b"),
+    ])
+    func returnAddsTheNextNumber(text: String, after item: String, expected: String) {
+        let (tv, coordinator) = editor(text)
+        defer { withExtendedLifetime(coordinator) {} }
+        tv.setSelectedRange(NSRange(location: NSMaxRange((text as NSString).range(of: item)), length: 0))
+        tv.insertText("\n", replacementRange: NSRange(location: NSNotFound, length: 0))
+        #expect(tv.string == expected)
+        // Every number on screen is the one in the text.
+        tv.textStorage?.enumerateAttribute(.orderedMarker, in: NSRange(location: 0, length: tv.textStorage!.length)) { value, range, _ in
+            guard let painted = value as? String else { return }
+            #expect(painted == (tv.string as NSString).substring(with: range))
+        }
+    }
+
+    @Test("editing, clicking and selecting leave the file's numbers alone")
+    func theTextIsNeverRewritten() {
+        let text = "55. a\n32. b\n7. c\n"
+        let (tv, coordinator) = editor(text)
+        defer { withExtendedLifetime(coordinator) {} }
         for location in 0...(text as NSString).length { tv.setSelectedRange(NSRange(location: location, length: 0)) }
         tv.setSelectedRange(NSRange(location: 0, length: (text as NSString).length))
         #expect(tv.string == text)
