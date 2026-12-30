@@ -95,6 +95,9 @@ public struct MarkdownEditorConfiguration: Sendable {
     public var directives: [any MarkdownDirective]
     /// Marker configuration for ``directives`` (default `@`).
     public var directiveSettings: DirectiveRegistrySettings
+    /// Typed characters the engine replaces with others (`->` with `→`, Return
+    /// in a table with `<br>`). All on by default.
+    public var typingSubstitutions: TypingSubstitutionPolicy
 
     public init(
         theme: MarkdownEditorTheme = .default,
@@ -125,7 +128,8 @@ public struct MarkdownEditorConfiguration: Sendable {
         extensions: [any MarkdownExtension] = [],
         cursorFollowsSpanInk: Bool = false,
         directives: [any MarkdownDirective] = [],
-        directiveSettings: DirectiveRegistrySettings = .default
+        directiveSettings: DirectiveRegistrySettings = .default,
+        typingSubstitutions: TypingSubstitutionPolicy = .default
     ) {
         self.theme = theme
         self.services = services
@@ -156,6 +160,7 @@ public struct MarkdownEditorConfiguration: Sendable {
         self.cursorFollowsSpanInk = cursorFollowsSpanInk
         self.directives = directives
         self.directiveSettings = directiveSettings
+        self.typingSubstitutions = typingSubstitutions
     }
 
     public static let `default` = MarkdownEditorConfiguration()
@@ -191,6 +196,28 @@ public struct SpellCheckingPolicy: Sendable {
     }
 
     public static let `default` = SpellCheckingPolicy()
+}
+
+// MARK: - Typing substitutions
+
+/// Which typed characters the engine replaces with others.
+///
+/// An embedder that edits Markdown files on disk can turn these off, so that
+/// the file holds exactly the characters the user typed. List continuation and
+/// bracket pairs have their own switches in ``ListStyle``.
+public struct TypingSubstitutionPolicy: Sendable, Equatable {
+    /// Outside code, `->` becomes `→` and `<-` becomes `←`.
+    public var arrows: Bool
+    /// Return inside a table inserts `<br>`. When `false`, it inserts a line
+    /// break, so a new row can be typed.
+    public var tableLineBreaks: Bool
+
+    public init(arrows: Bool = true, tableLineBreaks: Bool = true) {
+        self.arrows = arrows
+        self.tableLineBreaks = tableLineBreaks
+    }
+
+    public static let `default` = TypingSubstitutionPolicy()
 }
 
 // MARK: - Scroll bars

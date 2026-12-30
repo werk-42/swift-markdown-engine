@@ -574,6 +574,8 @@ public struct NativeTextViewWrapper: NSViewRepresentable {
         // and no rebuild is needed for it to take effect.
         textView.configuration.lists = configuration.lists
         context.coordinator.configuration.lists = configuration.lists
+        textView.configuration.typingSubstitutions = configuration.typingSubstitutions
+        context.coordinator.configuration.typingSubstitutions = configuration.typingSubstitutions
         // Sync registered extensions (inline spans + fenced blocks) and directives. A change alters
         // the GRAMMAR (tokens differ under the new registry), so the coordinator's parsed
         // cache must drop before the restyle — the parse-layer memos invalidate

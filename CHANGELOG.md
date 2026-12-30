@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - Pasting into a line that has a marker does not bring a second one. A list item keeps its own: `- ` plus `- milk` is `- milk`, and several pasted items take the list's kind, count on in a numbered list and keep their nesting and ticked boxes. A heading keeps its level, and a quote is not quoted twice. Code and raw source take a paste as it is, a number that belongs to the text ("24. Dezember", "2. Bundesliga") stays, and with `lists.helpersEnabled` off lists are left alone. Paste as plain text still inserts exactly what was copied.
+- `MarkdownEditorConfiguration.typingSubstitutions` (`TypingSubstitutionPolicy`) turns off two replacements of typed text: `arrows` (`->` to `→`, `<-` to `←`) and `tableLineBreaks` (Return in a table inserts `<br>`). Both stay on by default.
 - `ImageEmbedStyle.resizeHandle` (`ImageResizeHandleStyle`) puts a grip on the open image's bottom-right corner and a line round the image. Dragging it writes the width into the text as `![[Name|300]]`, live, in steps of `step` points and as one undo step ("Resize Image"). At the column's edge the width comes out again (an image narrower than the column gets the column's width instead), and a double-click takes it out. Off by default. With a handle the widest image stops short of the column by the grip's overhang (`diameter / 2 + lineWidth`), so the grip stays on the corner at full width: the text view clips at the column.
 
 ### Changed
