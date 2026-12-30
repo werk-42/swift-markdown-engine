@@ -1,0 +1,58 @@
+name: CI retry
+
+# GitHub gives up on a macOS job after about 15 minutes without a free machine and
+# marks the run as failed, though nothing ran. This starts such a run again. A run
+# that got a machine and failed is left alone. No code is checked out here.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  actions: write
+
+jobs:
+  retry:
+    name: Retry a run that got no machine
+    # The first attempt only: this job follows the later ones itself.
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Run again, three times at most
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          run="repos/$REPO/actions/runs/$RUN_ID"
+
+          got_no_machine() {
+            [ "$(gh api "$run/jobs" --jq '[.jobs[] | select(.conclusion != "success" and .conclusion != "skipped")]
+              | length > 0 and all((.runner_name // "") == "")')" = true ]
+          }
+
+          # Running an old commit again would cancel the newer run of its branch.
+          is_newest() {
+            local info newest
+            info=$(gh api "$run")
+            newest=$(gh api --method GET "repos/$REPO/actions/workflows/$(jq -r .workflow_id <<<"$info")/runs" \
+              -f branch="$(jq -r .head_branch <<<"$info")" -f event="$(jq -r .event <<<"$info")" -f per_page=50 \
+              | jq --argjson run "$info" '[.workflow_runs[]
+                  | select(.head_repository.id == $run.head_repository.id) | .id] | max')
+            [ "$newest" = "$RUN_ID" ]
+          }
+
+          for try in 1 2 3; do
+            got_no_machine || { echo "The run had a machine: its result stands."; exit 0; }
+            sleep 300
+            is_newest || { echo "A newer run took over."; exit 0; }
+            echo "No machine. Starting again ($try of 3)."
+            gh api --method POST "$run/rerun" --silent
+            sleep 60
+            until [ "$(gh api "$run" --jq .status)" = completed ]; do sleep 60; done
+            [ "$(gh api "$run" --jq .conclusion)" = failure ] || exit 0
+          done
+          echo "Still no machine after three more tries."
