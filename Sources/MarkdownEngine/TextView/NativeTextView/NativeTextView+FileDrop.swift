@@ -102,7 +102,12 @@ extension NativeTextView {
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         stopTrackingDrag()
-        guard let drop = fileDropAction(for: sender) else { return super.performDragOperation(sender) }
+        guard let drop = fileDropAction(for: sender) else {
+            let coordinator = delegate as? NativeTextViewCoordinator
+            coordinator?.isDroppingText = true
+            defer { coordinator?.isDroppingText = false }
+            return super.performDragOperation(sender)
+        }
         super.draggingExited(sender)
         switch drop.action {
         case .insert:

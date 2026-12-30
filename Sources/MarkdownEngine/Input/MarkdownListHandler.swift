@@ -18,6 +18,7 @@ struct MarkdownLists {
         let safeRange = NSRange(location: loc, length: len)
 
         if let coord = textView.delegate as? NativeTextViewWrapper.Coordinator {
+            coord.settleListNumbers(textView, before: safeRange, becomes: string)
             coord.isProgrammaticEdit = true
             // This edit REPLACES a suppressed keystroke that never applied.
             // Dropping its pending count lets the shouldChangeText below

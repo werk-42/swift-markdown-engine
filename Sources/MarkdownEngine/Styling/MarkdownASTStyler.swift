@@ -239,7 +239,7 @@ enum MarkdownASTStyler {
     /// between lists resets it. First item of a run keeps its own start value.
     /// Like MarkdownLists.listRegex but also accepts `)` ordered markers (`5)`),
     /// matching the AST — used by the backward seed scan (group 2 = digits).
-    private static let seedOrderedLineRegex = try! NSRegularExpression(
+    static let seedOrderedLineRegex = try! NSRegularExpression(
         pattern: #"^\s*((?:(\d+)[.)]|[-•*+])(?:\s+\[[ xX]\])?\s+)"#
     )
 

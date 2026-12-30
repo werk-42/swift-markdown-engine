@@ -206,6 +206,11 @@ public final class NativeTextViewCoordinator: NSObject, NSTextViewDelegate {
     /// line break, which can shift every following ordered number; consumed
     /// once in textDidChange to restyle the affected ordered run.
     var pendingListStructureEdit = false
+    /// `settleListNumbers` is writing; its own edit must not ask again.
+    var isSettlingListNumbers = false
+    /// A drop moves text in two edits at positions fixed beforehand: nothing else
+    /// may be written between them.
+    var isDroppingText = false
     /// Set when the storage mutated without the census bookkeeping seeing it
     /// (IME composition) — forces the next census back to a full scan.
     var backtickCensusNeedsRescan = false

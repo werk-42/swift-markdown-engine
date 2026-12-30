@@ -262,16 +262,21 @@ enum HTMLToMarkdownConverter {
         node.children.contains { blockElements.contains($0.name) || containsBlock($0) }
     }
 
+    /// A list number Markdown can write: CommonMark allows nine digits and no sign.
+    private static func listNumber(_ attribute: String?) -> Int? {
+        attribute.flatMap { Int($0) }.flatMap { (0...999_999_999).contains($0) ? $0 : nil }
+    }
+
     private static func renderList(_ node: Node, ordered: Bool, depth: Int) -> String {
         var items: [String] = []
         var number = 0
-        if ordered, let start = node.attrs["start"], let seed = Int(start) {
+        if ordered, let seed = listNumber(node.attrs["start"]) {
             number = seed - 1
         }
         for child in node.children {
             switch child.name {
             case "li":
-                number = child.attrs["value"].flatMap { Int($0) } ?? number + 1
+                number = listNumber(child.attrs["value"]) ?? number + 1
                 items.append(renderListItem(child, ordered: ordered, number: number, depth: depth))
             case "ul", "ol":
                 // WebKit indents a bullet by hanging the sublist BESIDE the
