@@ -169,11 +169,16 @@ public enum MarkdownHTMLRenderer {
         var out: [String] = []
         var currentOrdered: Bool?
         var buffer: [String] = []
+        // The numbers the editor shows, said only where HTML would count otherwise.
+        var count = OrderedListCount()
+        var start = 1
+        var expected = 1
 
         func flush() {
             guard let ordered = currentOrdered, !buffer.isEmpty else { return }
             let tag = ordered ? "ol" : "ul"
-            out.append("<\(tag)>\n" + buffer.joined(separator: "\n") + "\n</\(tag)>")
+            let from = ordered && start != 1 ? " start=\"\(start)\"" : ""
+            out.append("<\(tag)\(from)>\n" + buffer.joined(separator: "\n") + "\n</\(tag)>")
             buffer.removeAll()
         }
 
@@ -196,16 +201,24 @@ public enum MarkdownHTMLRenderer {
             if currentOrdered != item.ordered {
                 flush()
                 currentOrdered = item.ordered
+                count = OrderedListCount()
             }
-            buffer.append(listItem(item, ns: ns, env: env))
+            var value: Int?
+            if item.ordered, let written = item.number {
+                let number = count.next(written)
+                if buffer.isEmpty { start = number } else if number != expected { value = number }
+                expected = number &+ 1
+            }
+            buffer.append(listItem(item, value: value, ns: ns, env: env))
             index += 1
         }
         flush()
         return out.joined(separator: "\n")
     }
 
-    private static func listItem(_ item: ListItem, ns: NSString, env: Env) -> String {
+    private static func listItem(_ item: ListItem, value: Int?, ns: NSString, env: Env) -> String {
         let content = renderInlines(item.inlines, ns: ns, env: env)
+        let li = value.map { "<li value=\"\($0)\">" } ?? "<li>"
         if item.checkbox != nil {
             // GFM task markup so markdown consumers (Obsidian etc.) restore
             // `- [ ]` on paste. Rich targets get this stripped to a plain
@@ -213,9 +226,9 @@ public enum MarkdownHTMLRenderer {
             let box = item.checked
                 ? "<input type=\"checkbox\" checked disabled> "
                 : "<input type=\"checkbox\" disabled> "
-            return "<li>\(box)\(content)</li>"
+            return "\(li)\(box)\(content)</li>"
         }
-        return "<li>\(content)</li>"
+        return "\(li)\(content)</li>"
     }
 
     /// Fenced code: drop the opening ```lang / closing ``` fence lines, escape body.

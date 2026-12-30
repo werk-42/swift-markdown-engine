@@ -271,7 +271,7 @@ enum HTMLToMarkdownConverter {
         for child in node.children {
             switch child.name {
             case "li":
-                number += 1
+                number = child.attrs["value"].flatMap { Int($0) } ?? number + 1
                 items.append(renderListItem(child, ordered: ordered, number: number, depth: depth))
             case "ul", "ol":
                 // WebKit indents a bullet by hanging the sublist BESIDE the

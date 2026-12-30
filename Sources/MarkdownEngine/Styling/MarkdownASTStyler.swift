@@ -233,8 +233,8 @@ enum MarkdownASTStyler {
     }
 
     /// Ordered-list display numbers computed across the WHOLE document, keyed by
-    /// each ordered item's marker location. Positional, not the literal digit, so
-    /// any edit renumbers correctly; the count carries across a blank line (a
+    /// each ordered item's marker location (`OrderedListCount`: a number somebody
+    /// meant stays, the others are counted). The count carries across a blank line (a
     /// loose-list separator) so `1.`/`2.`⏎blank⏎`2.` shows 1,2,3 — real content
     /// between lists resets it. First item of a run keeps its own start value.
     /// Like MarkdownLists.listRegex but also accepts `)` ordered markers (`5)`),
@@ -249,9 +249,9 @@ enum MarkdownASTStyler {
 
     /// Replays the ordered-list run that continues ABOVE `loc` (scanning backward
     /// in the full source: same-indent items counted, blank lines skipped, real
-    /// content stops it) and returns the next number per indent. Lets a scoped
+    /// content stops it) and returns the count so far per indent. Lets a scoped
     /// restyle that only sees a local window continue the document's numbering.
-    private static func seedOrderedCounters(above loc: Int, in ns: NSString) -> [Int: Int] {
+    private static func seedOrderedCounters(above loc: Int, in ns: NSString) -> [Int: OrderedListCount] {
         guard loc > 0, loc <= ns.length else { return [:] }
         var runLines: [(indent: Int, number: Int?)] = []   // bottom-to-top; nil = bullet/other list
         // From the START of loc's line: callers pass a MARKER offset, which for
@@ -278,10 +278,10 @@ enum MarkdownASTStyler {
             runLines.append(((ws as NSString).length, number))
             scan = lineRange.location
         }
-        var counters: [Int: Int] = [:]
+        var counters: [Int: OrderedListCount] = [:]
         for item in runLines.reversed() {                    // replay top-to-bottom
             if let number = item.number {
-                counters[item.indent] = (counters[item.indent] ?? number) + 1
+                _ = counters[item.indent, default: .init()].next(number)
             } else {
                 counters[item.indent] = nil
             }
@@ -292,7 +292,7 @@ enum MarkdownASTStyler {
 
     private static func computeOrderedDisplayNumbers(blocks: [BlockNode], ns: NSString) -> [Int: Int] {
         var result: [Int: Int] = [:]
-        var counters: [Int: Int] = [:]
+        var counters: [Int: OrderedListCount] = [:]
         // `blocks` is NOT the document: a scoped restyle keeps only the blocks that
         // intersect the scope, and a multi-region scope (caret paragraph + previous
         // caret paragraph, built on every click) drops everything between them —
@@ -334,9 +334,7 @@ enum MarkdownASTStyler {
                             counters = seedOrderedCounters(above: item.marker.location, in: ns)
                             needsSeed = false
                         }
-                        let n = counters[item.indent] ?? literal
-                        result[item.marker.location] = n
-                        counters[item.indent] = n + 1
+                        result[item.marker.location] = counters[item.indent, default: .init()].next(literal)
                     } else {
                         counters[item.indent] = nil
                     }
@@ -414,10 +412,10 @@ enum MarkdownASTStyler {
         // Off for tasks (the checkbox branch owns those).
         //
         // Neither the caret nor a selection takes the overlay down. Every other
-        // markdown construct reveals its source under one, but an ordered
-        // marker's source digit is the one thing the reader never authored: it
-        // is positional, and a run written `1./1./1.` would flip a number back
-        // to `1.` on a plain click or a ⌘A. The digits stay hidden and the
+        // markdown construct reveals its source under one, but a source digit
+        // that differs from the drawn number is one nobody meant
+        // (`OrderedListCount`), and a run written `1./1./1.` would flip a number
+        // back to `1.` on a plain click or a ⌘A. The digits stay hidden and the
         // painter keeps drawing the display number under the selection
         // highlight, which is sized to the same kerned slot.
         let orderedOverlayActive = item.ordered && item.checkbox == nil && item.number != nil

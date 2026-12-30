@@ -60,9 +60,12 @@ enum SmartPaste {
         let lines = source.components(separatedBy: "\n")
         if let first = Item(lines[0]) {
             // One number alone may belong to the text ("2. Bundesliga"): only a list's
-            // own start goes, and only where an item starts.
-            if let number = first.number, number != 1 || !target.content.isEmpty,
-               !countsOn(from: number, first, lines) { return result }
+            // own start goes, and only where an item starts. Numbers that do not
+            // count on were given by hand (55, then 32) and are never replaced.
+            if let number = first.number {
+                let isCounted = countsOn(from: number, first, lines)
+                guard isCounted ?? (number == 1 && target.content.isEmpty) else { return result }
+            }
             return adapt(first, lines, to: target, after: NSMaxRange(selection), in: ns, result)
         }
         // `[ ] milk`, copied without its bullet.
@@ -173,15 +176,22 @@ enum SmartPaste {
         return result
     }
 
-    /// The item after `first` carries its number on: a list, not text with a number.
-    private static func countsOn(from number: Int, _ first: Item, _ lines: [String]) -> Bool {
+    /// Whether every number after `first` carries it on: a counted list, not text
+    /// with a number and not numbers given by hand. Nil without another number.
+    private static func countsOn(from number: Int, _ first: Item, _ lines: [String]) -> Bool? {
+        var last = number
+        var isCounted: Bool?
         for line in lines.dropFirst() where !line.allSatisfy(\.isWhitespace) {
             if let next = Item(line), next.indent.count <= first.indent.count {
-                return next.number == number + 1 || next.number == number
+                guard let number = next.number else { continue }
+                guard number == last || number == last + 1 else { return false }
+                last = number
+                isCounted = true
+            } else if line.first?.isWhitespace != true {
+                break
             }
-            if line.first?.isWhitespace != true { return false }
         }
-        return false
+        return isCounted
     }
 
     /// The run of backticks or tildes that opens a code block on `line`.

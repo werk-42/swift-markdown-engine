@@ -4,15 +4,18 @@
 //
 //  Created by Luca Chen on 30.07.26.
 //
-//  Ordered items are numbered by POSITION and painted over the source digits.
+//  Ordered items whose number nobody meant (`1. 1. 1.`, or what Return leaves
+//  behind) are counted, and the count is painted over the source digits. Numbers
+//  somebody typed stay: `AuthoredListNumberTests`.
 //  Two things the styler alone cannot get right, and that a styler-only test
 //  would happily hide:
 //  * the block array a SCOPED restyle sees is not the document — the text
 //    between two scoped regions is missing, so a run can look continuous when
 //    prose actually ended it;
 //  * unlike every other markdown construct, the overlay does NOT step aside for
-//    the caret or a selection — the source digit is positional, not authored,
-//    and revealing it renamed the item the reader was pointing at.
+//    the caret or a selection — a source digit that differs from the painted
+//    one is not authored, and revealing it renamed the item the reader was
+//    pointing at.
 //
 
 import AppKit
@@ -300,18 +303,18 @@ struct OrderedListDisplayNumberingTests {
 
     @Test("editing the run's starting number restyles following items")
     func editingRunStartNumberRestylesFollowingItems() {
-        let (_, tv) = makeEditor("3. a\n1. b\n1. c")
+        let (_, tv) = makeEditor("3. a\n3. b\n3. c")
         #expect(overlays(in: tv).map(\.text) == ["4.", "5."])
 
-        tv.insertText("5", replacementRange: NSRange(location: 0, length: 1))
+        tv.insertText("2", replacementRange: NSRange(location: 0, length: 1))
 
-        #expect(tv.string == "5. a\n1. b\n1. c")
-        #expect(overlays(in: tv).map(\.text) == ["6.", "7."])
+        #expect(tv.string == "2. a\n3. b\n3. c")
+        #expect(overlays(in: tv).map(\.text) == ["4."])
     }
 
     @Test("undo and redo of a marker edit restyle following items")
     func undoRedoMarkerEditRestylesFollowingItems() throws {
-        let (coordinator, tv) = makeEditor("3. a\n1. b\n1. c")
+        let (coordinator, tv) = makeEditor("3. a\n3. b\n3. c")
         tv.allowsUndo = true
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 600, height: 400),
@@ -324,8 +327,8 @@ struct OrderedListDisplayNumberingTests {
         defer { window.contentView = nil }
 
         let undoManager = try #require(coordinator.undoManager(for: tv))
-        tv.insertText("5", replacementRange: NSRange(location: 0, length: 1))
-        #expect(overlays(in: tv).map(\.text) == ["6.", "7."])
+        tv.insertText("2", replacementRange: NSRange(location: 0, length: 1))
+        #expect(overlays(in: tv).map(\.text) == ["4."])
         #expect(tv.undoManager === undoManager)
 
         // AppKit's private text undo action bypasses delegate notifications in
@@ -343,16 +346,16 @@ struct OrderedListDisplayNumberingTests {
             }
         }
         undoManager.beginUndoGrouping()
-        registerReplacement("3", "5")
+        registerReplacement("3", "2")
         undoManager.endUndoGrouping()
 
         undoManager.undo()
-        #expect(tv.string == "3. a\n1. b\n1. c")
+        #expect(tv.string == "3. a\n3. b\n3. c")
         #expect(overlays(in: tv).map(\.text) == ["4.", "5."])
 
         undoManager.redo()
-        #expect(tv.string == "5. a\n1. b\n1. c")
-        #expect(overlays(in: tv).map(\.text) == ["6.", "7."])
+        #expect(tv.string == "2. a\n3. b\n3. c")
+        #expect(overlays(in: tv).map(\.text) == ["4."])
     }
 
     /// End-to-end repro of the shipped-looking bug: delete the middle item and
