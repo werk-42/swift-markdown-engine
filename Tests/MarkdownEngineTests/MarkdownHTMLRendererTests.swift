@@ -80,16 +80,27 @@ struct MarkdownHTMLRendererTests {
     // and run no link detection of their own — so the renderer must emit a
     // real anchor for everything the editor shows as a link.
 
-    @Test("bare URLs and emails autolink — mid-sentence, query escaping, scheme-less, mailto")
+    @Test("bare URLs and emails autolink — mid-sentence, query escaping, explicit schemes, mailto")
     func bareURLAutolink() {
         #expect(html("https://example.com")
             == "<p><a href=\"https://example.com\">https://example.com</a></p>")
         #expect(html("see https://example.com/a?b=1&c=2 now")
             == "<p>see <a href=\"https://example.com/a?b=1&amp;c=2\">https://example.com/a?b=1&amp;c=2</a> now</p>")
-        #expect(html("www.example.com")
-            == "<p><a href=\"http://www.example.com\">www.example.com</a></p>")
+        #expect(html("http://www.example.com")
+            == "<p><a href=\"http://www.example.com\">http://www.example.com</a></p>")
         #expect(html("mail me@example.com")
             == "<p>mail <a href=\"mailto:me@example.com\">me@example.com</a></p>")
+    }
+
+    @Test("a scheme-less host uses the same scheme as the editor")
+    func schemeLessAutolink() throws {
+        // NSDataDetector infers http or https depending on the macOS release.
+        let host = "www.example.com"
+        let detector = try NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
+        let match = detector.firstMatch(in: host, range: NSRange(host.startIndex..., in: host))
+        let scheme = try #require(match?.url?.scheme)
+        #expect(scheme == "http" || scheme == "https")
+        #expect(html(host) == "<p><a href=\"\(scheme)://\(host)\">\(host)</a></p>")
     }
 
     @Test("autolink reaches nested inline and re-parsed blockquote content")
